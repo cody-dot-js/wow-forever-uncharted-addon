@@ -10,6 +10,10 @@ A World of Warcraft add-on for the **WoW Forever** client. It shows each area of
 
 *Hover an area to fill it and to see its name, its distance, and the waypoint hint.*
 
+![A TomTom waypoint in the middle of an area, with the TomTom tooltip and the area tooltip](docs/waypoint.png)
+
+*Right-click an area to set a TomTom waypoint in its middle. Right-click again to remove it.*
+
 ## What it does
 
 - **Dotted outlines.** Each undiscovered area has a dotted outline in its own colour. Areas that touch have colours that are far apart.
