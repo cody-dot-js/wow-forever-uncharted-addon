@@ -27,7 +27,7 @@ local ok, message = xpcall(function()
     local count = 0
     for i = from, #zone do
       for _, ring in ipairs(zone[i].rings) do
-        Core.WalkRing(ring, 9, function() count = count + 1 end)
+        Core.WalkRing(ring, Core.DOT_SPACING, function() count = count + 1 end)
       end
     end
     return count

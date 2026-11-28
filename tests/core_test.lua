@@ -95,7 +95,7 @@ near(odd[1].v, 200 / 256, "a 200 pixel tile uses part of a 256 pixel file")
 -- AreaColor.
 for hue = 0, 1, 0.05 do
   local r, g, bl = Core.AreaColor(hue)
-  assert(math.min(r, g, bl) >= 0.3 and math.max(r, g, bl) <= 1, "each colour is bright enough for the map")
+  assert(math.min(r, g, bl) >= 0.15 and math.max(r, g, bl) <= 1, "each colour is bright enough for the map")
 end
 local r1, g1, b1 = Core.AreaColor(0)
 local r2, g2, b2 = Core.AreaColor(0.5)

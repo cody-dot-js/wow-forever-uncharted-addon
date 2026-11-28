@@ -191,11 +191,15 @@ def lua_string(text):
 
 
 def write_dot(path):
-    """A white 32x32 disc with a soft edge, as an uncompressed 32-bit TGA."""
-    big = Image.new('L', (256, 256), 0)
-    ImageDraw.Draw(big).ellipse([16, 16, 239, 239], fill=255)
-    alpha = big.resize((32, 32), Image.LANCZOS)
-    image = Image.merge('RGBA', [Image.new('L', (32, 32), 255)] * 3 + [alpha])
+    """A white 32x32 disc with a black ring, as an uncompressed 32-bit TGA.
+    The add-on tints the texture: the centre takes the colour of the area and
+    the ring stays black, so a dot is clear on light and on dark map art."""
+    alpha = Image.new('L', (256, 256), 0)
+    ImageDraw.Draw(alpha).ellipse([8, 8, 247, 247], fill=255)
+    white = Image.new('L', (256, 256), 0)
+    ImageDraw.Draw(white).ellipse([52, 52, 203, 203], fill=255)
+    alpha, white = (layer.resize((32, 32), Image.LANCZOS) for layer in (alpha, white))
+    image = Image.merge('RGBA', [white, white, white, alpha])
     image.save(path, format='TGA', compression=None)
 
 
@@ -203,7 +207,7 @@ def preview(path, zone, width, height):
     image = Image.new('RGB', (width * 2, height * 2), (40, 36, 30))
     draw = ImageDraw.Draw(image)
     for area in zone:
-        colour = tuple(int(v * 255) for v in colorsys.hsv_to_rgb(area['hue'], 0.7, 1))
+        colour = tuple(int(v * 255) for v in colorsys.hsv_to_rgb(area['hue'], 0.85, 1))
         for ring in area['rings']:
             carry = 0
             for (x1, y1), (x2, y2) in zip(ring[-1:] + ring[:-1], ring):
@@ -211,8 +215,8 @@ def preview(path, zone, width, height):
                 t = carry
                 while t < length:
                     x, y = x1 + (x2 - x1) * t / length, y1 + (y2 - y1) * t / length
-                    draw.ellipse([x * 2 - 2.5, y * 2 - 2.5, x * 2 + 2.5, y * 2 + 2.5], fill=colour)
-                    t += 9
+                    draw.ellipse([x * 2 - 5, y * 2 - 5, x * 2 + 5, y * 2 + 5], fill=colour, outline=(0, 0, 0), width=2)
+                    t += 11
                 carry = t - length
         draw.text((area['cx'] * 2 - 20, area['cy'] * 2), area['name'], fill=colour)
     image.save(path)

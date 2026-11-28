@@ -13,10 +13,11 @@ local Core = {}
 ns.Core = Core
 
 Core.TILE = 256 -- map art tiles are 256 pixels
+Core.DOT_SPACING = 11 -- map art pixels between the dots of an outline
 
 --- The colour of an area. `hue` is 0 to 1. Data.lua gives areas that touch
---- hues that are far apart. The colour is mixed with white, so no colour is
---- too dark on the map.
+--- hues that are far apart. The colour is mixed with a little white, so no
+--- colour is too dark on the map.
 function Core.AreaColor(hue)
   local h = hue % 1 * 6
   local x = 1 - math.abs(h % 2 - 1)
@@ -27,7 +28,7 @@ function Core.AreaColor(hue)
   elseif h < 4 then r, g, b = 0, x, 1
   elseif h < 5 then r, g, b = x, 0, 1
   else r, g, b = 1, 0, x end
-  return 0.3 + 0.7 * r, 0.3 + 0.7 * g, 0.3 + 0.7 * b
+  return 0.15 + 0.85 * r, 0.15 + 0.85 * g, 0.15 + 0.85 * b
 end
 
 local function Key(x, y, w, h)

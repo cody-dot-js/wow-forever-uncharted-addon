@@ -12,8 +12,7 @@
 local ADDON, ns = ...
 local Core, Data = ns.Core, ns.Data
 
-local DOT_SPACING = 9 -- map art pixels between dots
-local DOT_SIZE = 3.4
+local DOT_SIZE = 7 -- map art pixels, with the black ring
 local DOT_TEXTURE = "Interface\\AddOns\\" .. ADDON .. "\\dot"
 local TAG = "|cff66ccffUncharted|r: "
 
@@ -151,9 +150,9 @@ end
 local function DrawDots(area, scale)
   local r, g, b = Core.AreaColor(area.hue)
   for _, ring in ipairs(area.rings) do
-    Core.WalkRing(ring, DOT_SPACING, function(x, y)
+    Core.WalkRing(ring, Core.DOT_SPACING, function(x, y)
       local dot = dots:Get()
-      dot:SetVertexColor(r, g, b, 0.9)
+      dot:SetVertexColor(r, g, b, 1)
       dot:SetSize(DOT_SIZE * scale, DOT_SIZE * scale)
       dot:SetPoint("CENTER", dotFrame, "TOPLEFT", x * scale, -y * scale)
     end)
@@ -205,7 +204,7 @@ local function ShowTip(area)
   end
   local zone, mapID = view.shown.zone, view.shown.mapID
   local r, g, b = Core.AreaColor(area.hue)
-  tip:SetOwner(WorldMapFrame, "ANCHOR_CURSOR")
+  tip:SetOwner(WorldMapFrame, "ANCHOR_CURSOR_RIGHT", 28, 0)
   tip:AddLine(AreaName(area), r, g, b)
   tip:AddLine("Not discovered", 0.7, 0.7, 0.7)
   local position = C_Map.GetPlayerMapPosition(mapID, "player")
@@ -353,7 +352,7 @@ local function Build()
   holder:SetAllPoints(container)
   holder:SetFrameLevel(level + 600)
   counter = holder:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  counter:SetPoint("BOTTOMLEFT", holder, "BOTTOMLEFT", 12, 12)
+  counter:SetPoint("TOPLEFT", holder, "TOPLEFT", 12, -12)
   local font, size = counter:GetFont()
   counter:SetFont(font, size, "OUTLINE")
 

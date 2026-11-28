@@ -12,7 +12,7 @@ A World of Warcraft add-on for the **WoW Forever** client. It shows each area of
 - **Hover.** The area below the cursor fills with its map art and gets a solid outline. The other outlines go faint.
 - **Tooltip.** The area name and the approximate distance from you to its edge, in yards.
 - **Right-click.** Sets a [TomTom](https://www.curseforge.com/wow/addons/tomtom) waypoint at the middle of the area. A second right-click removes it. TomTom is optional.
-- **Counter.** The bottom left of the map shows `9 / 14 areas discovered`.
+- **Counter.** The top left of the map shows `9 / 14 areas discovered`.
 - **Discovery message.** Chat shows `Seradane discovered. 4 left in The Hinterlands.` The waypoint for that area goes away.
 - **Toggle.** `/uncharted` hides or shows the outlines.
 
