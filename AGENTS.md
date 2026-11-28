@@ -22,8 +22,16 @@ Do not change other add-ons, the `WTF` folder, or game files. TomTom is optional
 
 ## Change the code
 
-- `Data.lua` and `dot.tga` are generated. Do not edit them. Change `tools/build_data.py` and run it.
-- Run `luajit tests/geometry_test.lua` after each change. It must print `ok`.
+Read [README.md](README.md) first: the file table, **Validation**, and **Design rules**.
+
+- Put logic in `Core.lua` as a pure function, and add its cases to `tests/core_test.lua`. `Uncharted.lua` only reads the game API and draws.
+- A change that a player sees gets a check in `tests/addon_test.lua`, through the fake game API. If the add-on calls a new game API, add it to `tests/fake_game.lua`.
+- `Data.lua` and `dot.tga` are generated. Do not edit them. Change `tools/build_data.py`, run it, and run the tests.
+- Run `luajit tests/run.lua` after each change. Each file must print `ok`.
+- A new test must be able to fail: break the code, see the test fail, then restore the code.
+- A new add-on file goes in `Uncharted.toc` and in the file list in `tools/package.sh`. A new file that is not for the game goes in `.gitattributes`.
+- Run `tools/package.sh` after a commit that adds or removes a file.
 - You cannot run the game. Tell the user which behaviour is not tested in the game.
 - Keep the add-on idle while the map is closed, and keep work out of `OnUpdate`.
 - Do not copy code from other add-ons.
+- Do not push a tag or publish a release unless the user tells you to.

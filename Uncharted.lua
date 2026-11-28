@@ -1,4 +1,5 @@
--- Uncharted
+-- Uncharted: the edges.
+--
 -- Draws each undiscovered area of the zone on the world map as a dotted
 -- outline, one colour for each area. The area under the cursor fills with its
 -- map art and gets a solid outline. A right-click sets a TomTom waypoint at
@@ -6,134 +7,27 @@
 --
 -- The game reports only the areas you have discovered. Data.lua has all areas
 -- of each zone, so an area that the game does not report is undiscovered.
--- All area coordinates are pixels of the map art (`data.w` x `data.h`).
+-- Core.lua has the logic. This file reads the game API and owns the frames.
 
 local ADDON, ns = ...
-local Data = ns.Data
+local Core, Data = ns.Core, ns.Data
 
-local TILE = 256 -- map art tiles are 256 pixels
-local DOT_SPACING = 9
+local DOT_SPACING = 9 -- map art pixels between dots
 local DOT_SIZE = 3.4
 local DOT_TEXTURE = "Interface\\AddOns\\" .. ADDON .. "\\dot"
 local TAG = "|cff66ccffUncharted|r: "
 
 --------------------------------------------------------------------------------
--- Pure helpers
---------------------------------------------------------------------------------
-
--- `hue` is 0 to 1. Data.lua gives areas that touch hues that are far apart.
-local function AreaColor(hue)
-  local h = hue % 1 * 6
-  local c, x = 1, 1 - math.abs(h % 2 - 1)
-  local r, g, b
-  if h < 1 then r, g, b = c, x, 0
-  elseif h < 2 then r, g, b = x, c, 0
-  elseif h < 3 then r, g, b = 0, c, x
-  elseif h < 4 then r, g, b = 0, x, c
-  elseif h < 5 then r, g, b = x, 0, c
-  else r, g, b = c, 0, x end
-  -- Mix with white so no colour is too dark on the map.
-  return 0.3 + 0.7 * r, 0.3 + 0.7 * g, 0.3 + 0.7 * b
-end
-
-local function Key(x, y, w, h)
-  return x .. ":" .. y .. ":" .. w .. ":" .. h
-end
-
--- A ring is a flat list x1, y1, x2, y2, ... of a closed polygon.
-local function InRing(px, py, ring)
-  local inside = false
-  local n = #ring
-  local jx, jy = ring[n - 1], ring[n]
-  for i = 1, n, 2 do
-    local ix, iy = ring[i], ring[i + 1]
-    if (iy > py) ~= (jy > py) and px < (jx - ix) * (py - iy) / (jy - iy) + ix then
-      inside = not inside
-    end
-    jx, jy = ix, iy
-  end
-  return inside
-end
-
-local function InArea(px, py, area)
-  if px < area.x or py < area.y or px > area.x + area.w or py > area.y + area.h then
-    return false
-  end
-  for _, ring in ipairs(area.rings) do
-    if InRing(px, py, ring) then
-      return true
-    end
-  end
-  return false
-end
-
--- The point on the outline of `area` that is nearest to (px, py).
-local function NearestOnOutline(px, py, area)
-  local best, bx, by = math.huge, px, py
-  for _, ring in ipairs(area.rings) do
-    local n = #ring
-    local ax, ay = ring[n - 1], ring[n]
-    for i = 1, n, 2 do
-      local cx, cy = ring[i], ring[i + 1]
-      local dx, dy = cx - ax, cy - ay
-      local len = dx * dx + dy * dy
-      local t = len > 0 and math.max(0, math.min(1, ((px - ax) * dx + (py - ay) * dy) / len)) or 0
-      local qx, qy = ax + dx * t, ay + dy * t
-      local d = (px - qx) ^ 2 + (py - qy) ^ 2
-      if d < best then
-        best, bx, by = d, qx, qy
-      end
-      ax, ay = cx, cy
-    end
-  end
-  return bx, by
-end
-
--- Calls fn(x, y) for points spaced `spacing` apart along the ring.
-local function WalkRing(ring, spacing, fn)
-  local n = #ring
-  local ax, ay = ring[n - 1], ring[n]
-  local carry = 0
-  for i = 1, n, 2 do
-    local bx, by = ring[i], ring[i + 1]
-    local len = math.sqrt((bx - ax) ^ 2 + (by - ay) ^ 2)
-    local t = carry
-    while t < len do
-      fn(ax + (bx - ax) * t / len, ay + (by - ay) * t / len)
-      t = t + spacing
-    end
-    carry = t - len
-    ax, ay = bx, by
-  end
-end
-
-local function FileSize(n)
-  local size = 16
-  while size < n do
-    size = size * 2
-  end
-  return size
-end
-
---------------------------------------------------------------------------------
 -- Game state
 --------------------------------------------------------------------------------
 
-local function ExploredSet(mapID)
-  local set = {}
-  local ok, list = pcall(C_MapExplorationInfo.GetExploredMapTextures, mapID)
-  if ok and list then
-    for _, t in ipairs(list) do
-      set[Key(t.offsetX, t.offsetY, t.textureWidth, t.textureHeight)] = true
-    end
-  end
-  return set
+local function Explored(mapID)
+  local ok, textures = pcall(C_MapExplorationInfo.GetExploredMapTextures, mapID)
+  return Core.ExploredKeys(ok and textures or nil)
 end
 
-local function AreaKey(area)
-  return Key(area.x, area.y, area.w, area.h)
-end
-
+-- The name of the area in the language of the client. Data.lua has the
+-- English name as the fallback.
 local function AreaName(area)
   if not area.localName then
     local names, seen = {}, {}
@@ -149,12 +43,12 @@ local function AreaName(area)
   return area.localName
 end
 
-local function Yards(mapID, data, x1, y1, x2, y2)
+local function Yards(mapID, zone, x1, y1, x2, y2)
   if not C_Map.GetWorldPosFromMapPos then
     return nil
   end
-  local _, a = C_Map.GetWorldPosFromMapPos(mapID, CreateVector2D(x1 / data.w, y1 / data.h))
-  local _, b = C_Map.GetWorldPosFromMapPos(mapID, CreateVector2D(x2 / data.w, y2 / data.h))
+  local _, a = C_Map.GetWorldPosFromMapPos(mapID, CreateVector2D(x1 / zone.w, y1 / zone.h))
+  local _, b = C_Map.GetWorldPosFromMapPos(mapID, CreateVector2D(x2 / zone.w, y2 / zone.h))
   if not a or not b then
     return nil
   end
@@ -170,68 +64,56 @@ end
 local waypoints = {} -- area id -> TomTom waypoint
 
 local function HasWaypoint(area)
-  local wp = waypoints[area.id]
-  if wp and TomTom and TomTom.IsValidWaypoint and not TomTom:IsValidWaypoint(wp) then
+  local waypoint = waypoints[area.id]
+  if waypoint and TomTom and TomTom.IsValidWaypoint and not TomTom:IsValidWaypoint(waypoint) then
     waypoints[area.id] = nil
     return false
   end
-  return wp ~= nil
+  return waypoint ~= nil
 end
 
 local function RemoveWaypoint(area)
-  local wp = waypoints[area.id]
+  local waypoint = waypoints[area.id]
   waypoints[area.id] = nil
-  if wp and TomTom and TomTom.RemoveWaypoint then
-    pcall(TomTom.RemoveWaypoint, TomTom, wp)
+  if waypoint and TomTom and TomTom.RemoveWaypoint then
+    pcall(TomTom.RemoveWaypoint, TomTom, waypoint)
   end
 end
 
-local function ToggleWaypoint(mapID, data, area)
+local function ToggleWaypoint(mapID, zone, area)
+  local x, y = area.cx / zone.w, area.cy / zone.h
   if not (TomTom and TomTom.AddWaypoint) then
-    print(TAG .. string.format("%s is at %.1f, %.1f. Install TomTom for waypoints.", AreaName(area), area.cx / data.w * 100, area.cy / data.h * 100))
-    return
-  end
-  if HasWaypoint(area) then
+    print(TAG .. string.format("%s is at %.1f, %.1f. Install TomTom for waypoints.", AreaName(area), x * 100, y * 100))
+  elseif HasWaypoint(area) then
     RemoveWaypoint(area)
-    return
+  else
+    waypoints[area.id] = TomTom:AddWaypoint(mapID, x, y, {
+      title = "Discover " .. AreaName(area),
+      from = ADDON,
+      persistent = false,
+    })
   end
-  waypoints[area.id] = TomTom:AddWaypoint(mapID, area.cx / data.w, area.cy / data.h, {
-    title = "Discover " .. AreaName(area),
-    from = ADDON,
-    persistent = false,
-  })
 end
 
-local known = {} -- map id -> explored set at the last check
+local known = {} -- map id -> explored keys at the last check
 
--- Prints a line for each area that became discovered since the last check.
-local function CheckDiscoveries()
+-- Prints a line for each area of the player's zone that became discovered
+-- since the last check.
+local function AnnounceDiscoveries()
   local mapID = C_Map.GetBestMapForUnit("player")
-  local data = mapID and Data[mapID]
-  if not data then
+  local zone = mapID and Data[mapID]
+  if not zone then
     return
   end
-  local now, before = ExploredSet(mapID), known[mapID]
+  local now, before = Explored(mapID), known[mapID]
   known[mapID] = now
   if not before then
     return
   end
-  local left, found = 0, {}
-  for _, area in ipairs(data) do
-    local key = AreaKey(area)
-    if not now[key] then
-      left = left + 1
-    elseif not before[key] then
-      found[#found + 1] = area
-    end
-  end
+  local found, left = Core.Discoveries(zone, before, now)
   for _, area in ipairs(found) do
     RemoveWaypoint(area)
-    if left > 0 then
-      print(TAG .. AreaName(area) .. " discovered. " .. left .. " left in " .. data.name .. ".")
-    else
-      print(TAG .. AreaName(area) .. " discovered. |cff33ff33" .. data.name .. " is complete!|r")
-    end
+    print(TAG .. Core.DiscoveryText(AreaName(area), left, zone.name))
   end
 end
 
@@ -240,7 +122,10 @@ end
 --------------------------------------------------------------------------------
 
 local root, dotFrame, hoverFrame, fadeIn, counter, catcher, tip
-local state = {} -- mapID, data, scale, areas (undiscovered), hovered
+local dots, fills, lines
+-- shown: the zone on the map and its undiscovered areas, or nil when there
+-- is nothing to draw. hovered: the area under the cursor, or nil.
+local view = { dirty = true }
 
 local function NewPool(create)
   local pool = { used = 0 }
@@ -263,17 +148,14 @@ local function NewPool(create)
   return pool
 end
 
-local dots, fills, lines
-
-local function DrawDots(area)
-  local s = state.scale
-  local r, g, b = area.r, area.g, area.b
+local function DrawDots(area, scale)
+  local r, g, b = Core.AreaColor(area.hue)
   for _, ring in ipairs(area.rings) do
-    WalkRing(ring, DOT_SPACING, function(x, y)
+    Core.WalkRing(ring, DOT_SPACING, function(x, y)
       local dot = dots:Get()
       dot:SetVertexColor(r, g, b, 0.9)
-      dot:SetSize(DOT_SIZE * s, DOT_SIZE * s)
-      dot:SetPoint("CENTER", dotFrame, "TOPLEFT", x * s, -y * s)
+      dot:SetSize(DOT_SIZE * scale, DOT_SIZE * scale)
+      dot:SetPoint("CENTER", dotFrame, "TOPLEFT", x * scale, -y * scale)
     end)
   end
 end
@@ -287,23 +169,15 @@ local function DrawHover(area)
     dotFrame:SetAlpha(1)
     return
   end
-  local s = state.scale
-  local cols = math.ceil(area.w / TILE)
-  local rows = math.ceil(area.h / TILE)
-  for row = 0, rows - 1 do
-    for col = 0, cols - 1 do
-      local file = area.tiles[row * cols + col + 1]
-      if file then
-        local w = col == cols - 1 and area.w - col * TILE or TILE
-        local h = row == rows - 1 and area.h - row * TILE or TILE
-        local fill = fills:Get()
-        fill:SetTexture(file)
-        fill:SetTexCoord(0, w / FileSize(w), 0, h / FileSize(h))
-        fill:SetVertexColor(area.r, area.g, area.b, 0.85)
-        fill:SetSize(w * s, h * s)
-        fill:SetPoint("TOPLEFT", hoverFrame, "TOPLEFT", (area.x + col * TILE) * s, -(area.y + row * TILE) * s)
-      end
-    end
+  local scale = view.shown.scale
+  local r, g, b = Core.AreaColor(area.hue)
+  for _, tile in ipairs(Core.Tiles(area)) do
+    local fill = fills:Get()
+    fill:SetTexture(tile.file)
+    fill:SetTexCoord(0, tile.u, 0, tile.v)
+    fill:SetVertexColor(r, g, b, 0.85)
+    fill:SetSize(tile.w * scale, tile.h * scale)
+    fill:SetPoint("TOPLEFT", hoverFrame, "TOPLEFT", tile.x * scale, -tile.y * scale)
   end
   for _, ring in ipairs(area.rings) do
     local n = #ring
@@ -311,10 +185,10 @@ local function DrawHover(area)
     for i = 1, n, 2 do
       local bx, by = ring[i], ring[i + 1]
       local line = lines:Get()
-      line:SetColorTexture(area.r, area.g, area.b, 1)
-      line:SetThickness(2 * s)
-      line:SetStartPoint("TOPLEFT", hoverFrame, ax * s, -ay * s)
-      line:SetEndPoint("TOPLEFT", hoverFrame, bx * s, -by * s)
+      line:SetColorTexture(r, g, b, 1)
+      line:SetThickness(2 * scale)
+      line:SetStartPoint("TOPLEFT", hoverFrame, ax * scale, -ay * scale)
+      line:SetEndPoint("TOPLEFT", hoverFrame, bx * scale, -by * scale)
       ax, ay = bx, by
     end
   end
@@ -329,19 +203,20 @@ local function ShowTip(area)
     tip:Hide()
     return
   end
-  local data, mapID = state.data, state.mapID
+  local zone, mapID = view.shown.zone, view.shown.mapID
+  local r, g, b = Core.AreaColor(area.hue)
   tip:SetOwner(WorldMapFrame, "ANCHOR_CURSOR")
-  tip:AddLine(AreaName(area), area.r, area.g, area.b)
+  tip:AddLine(AreaName(area), r, g, b)
   tip:AddLine("Not discovered", 0.7, 0.7, 0.7)
-  local pos = C_Map.GetPlayerMapPosition(mapID, "player")
-  if pos then
-    local px, py = pos:GetXY()
-    px, py = px * data.w, py * data.h
-    if InArea(px, py, area) then
+  local position = C_Map.GetPlayerMapPosition(mapID, "player")
+  if position then
+    local px, py = position:GetXY()
+    px, py = px * zone.w, py * zone.h
+    if Core.InArea(px, py, area) then
       tip:AddLine("You are at the edge. Go farther in.", 1, 1, 1)
     else
-      local ex, ey = NearestOnOutline(px, py, area)
-      local yards = Yards(mapID, data, px, py, ex, ey)
+      local ex, ey = Core.NearestOnOutline(px, py, area)
+      local yards = Yards(mapID, zone, px, py, ex, ey)
       if yards then
         tip:AddLine(string.format("About %d yd from you", yards), 1, 1, 1)
       end
@@ -354,80 +229,68 @@ local function ShowTip(area)
 end
 
 local function SetHovered(area)
-  state.hovered = area
+  view.hovered = area
   DrawHover(area)
   ShowTip(area)
   if area then
-    local s = state.scale
+    local scale = view.shown.scale
     catcher:ClearAllPoints()
-    catcher:SetPoint("TOPLEFT", root, "TOPLEFT", area.x * s, -area.y * s)
-    catcher:SetSize(area.w * s, area.h * s)
+    catcher:SetPoint("TOPLEFT", root, "TOPLEFT", area.x * scale, -area.y * scale)
+    catcher:SetSize(area.w * scale, area.h * scale)
     catcher:Show()
   else
     catcher:Hide()
   end
 end
 
--- Redraws the outlines of the map shown. Called from OnUpdate, so many
--- requests in one frame make one redraw, and a closed map makes none.
+-- Redraws the outlines of the map shown. OnUpdate calls it, so many requests
+-- in one frame make one redraw, and a closed map makes none.
 local function Redraw()
   dots:ReleaseAll()
-  state.areas = nil
-  if state.hovered then
+  if view.hovered then
     SetHovered(nil)
   end
+  view.shown = nil
+  counter:SetText("")
   local mapID = WorldMapFrame:GetMapID()
-  local data = mapID and Data[mapID]
+  local zone = mapID and Data[mapID]
   local width = WorldMapFrame:GetCanvas():GetWidth()
-  if not data or UnchartedDB.hidden or not width or width <= 0 then
-    counter:SetText("")
+  if not zone or UnchartedDB.hidden or not width or width <= 0 then
     return
   end
-  state.mapID, state.data, state.scale = mapID, data, width / data.w
-  local explored = ExploredSet(mapID)
-  local areas = {}
-  for _, area in ipairs(data) do
-    if not explored[AreaKey(area)] then
-      area.r, area.g, area.b = AreaColor(area.hue)
-      DrawDots(area)
-      areas[#areas + 1] = area
-    end
+  local areas, stale = Core.Undiscovered(zone, Explored(mapID))
+  if stale then
+    counter:SetText("|cffff5555Uncharted: the map data does not match this game version|r")
+    return
   end
-  state.areas = areas
-  local total = #data
-  if #areas == 0 then
-    counter:SetText("|cff33ff33All " .. total .. " areas discovered|r")
-  else
-    counter:SetText((total - #areas) .. " / " .. total .. " areas discovered")
+  local scale = width / zone.w
+  for _, area in ipairs(areas) do
+    DrawDots(area, scale)
   end
+  view.shown = { mapID = mapID, zone = zone, scale = scale, areas = areas }
+  counter:SetText(Core.CounterText(#areas, #zone))
 end
 
 local function Refresh()
-  state.dirty = true
+  view.dirty = true
 end
 
 local function OnUpdate()
-  if state.dirty then
-    state.dirty = false
+  if view.dirty then
+    view.dirty = false
     Redraw()
   end
-  local areas = state.areas
-  if not areas then
+  local shown = view.shown
+  if not shown then
     return
   end
   local container = WorldMapFrame.ScrollContainer
   local hovered
   if container:IsMouseOver() then
-    local nx, ny = container:GetNormalizedCursorPosition()
-    local px, py = nx * state.data.w, ny * state.data.h
-    for _, area in ipairs(areas) do
-      -- Outlines can overlap. The smallest area under the cursor wins.
-      if InArea(px, py, area) and (not hovered or area.w * area.h < hovered.w * hovered.h) then
-        hovered = area
-      end
-    end
+    local x, y = container:GetNormalizedCursorPosition()
+    hovered = Core.AreaAt(shown.areas, x * shown.zone.w, y * shown.zone.h)
   end
-  if hovered ~= state.hovered then
+  if hovered ~= view.hovered then
     SetHovered(hovered)
   end
 end
@@ -475,9 +338,9 @@ local function Build()
     pcall(catcher.SetPassThroughButtons, catcher, "LeftButton", "MiddleButton", "Button4", "Button5")
   end
   catcher:SetScript("OnClick", function(_, button)
-    local area = state.hovered
+    local area = view.hovered
     if button == "RightButton" and area then
-      ToggleWaypoint(state.mapID, state.data, area)
+      ToggleWaypoint(view.shown.mapID, view.shown.zone, area)
       ShowTip(area)
     end
   end)
@@ -496,7 +359,7 @@ local function Build()
 
   root:SetScript("OnUpdate", OnUpdate)
   root:SetScript("OnHide", function()
-    if state.hovered then
+    if view.hovered then
       SetHovered(nil)
     end
   end)
@@ -507,7 +370,6 @@ local function Build()
       hooksecurefunc(WorldMapFrame, method, Refresh)
     end
   end
-  Refresh()
 end
 
 --------------------------------------------------------------------------------
@@ -521,7 +383,9 @@ events:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 events:RegisterEvent("MAP_EXPLORATION_UPDATED")
 events:SetScript("OnEvent", function(_, event)
   if event == "PLAYER_LOGIN" then
-    UnchartedDB = UnchartedDB or {}
+    -- Saved variables come from disk: accept only the shape this code uses.
+    UnchartedDB = type(UnchartedDB) == "table" and UnchartedDB or {}
+    UnchartedDB.hidden = UnchartedDB.hidden == true
     if WorldMapFrame and WorldMapFrame.GetCanvas and WorldMapFrame.ScrollContainer then
       Build()
     else
@@ -530,13 +394,13 @@ events:SetScript("OnEvent", function(_, event)
   elseif event == "MAP_EXPLORATION_UPDATED" then
     -- The explored list changes a moment after the event.
     C_Timer.After(0.5, function()
-      CheckDiscoveries()
+      AnnounceDiscoveries()
       Refresh()
     end)
   else
     local mapID = C_Map.GetBestMapForUnit("player")
     if mapID and Data[mapID] and not known[mapID] then
-      known[mapID] = ExploredSet(mapID)
+      known[mapID] = Explored(mapID)
     end
   end
 end)
@@ -547,6 +411,3 @@ SlashCmdList.UNCHARTED = function()
   print(TAG .. (UnchartedDB.hidden and "hidden." or "shown."))
   Refresh()
 end
-
--- For tests/geometry_test.lua.
-ns.test = { InArea = InArea, NearestOnOutline = NearestOnOutline, WalkRing = WalkRing, AreaColor = AreaColor }

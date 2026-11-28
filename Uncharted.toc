@@ -2,9 +2,10 @@
 ## Title: Uncharted
 ## Notes: Shows each undiscovered area of a zone on the world map as a dotted outline. Hover to fill the area. Right-click to set a TomTom waypoint. Type /uncharted to show or hide.
 ## Author: Cody
-## Version: 0.1.0
+## Version: 0.2.0
 ## OptionalDeps: TomTom
 ## SavedVariables: UnchartedDB
 
+Core.lua
 Data.lua
 Uncharted.lua

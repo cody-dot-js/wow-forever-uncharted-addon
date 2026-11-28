@@ -1,0 +1,10 @@
+# Files that are not part of the add-on. `git archive`, and so
+# tools/package.sh, leaves them out of the release zip.
+/.github          export-ignore
+/.gitattributes   export-ignore
+/.gitignore       export-ignore
+/AGENTS.md        export-ignore
+/docs             export-ignore
+/install.sh       export-ignore
+/tests            export-ignore
+/tools            export-ignore

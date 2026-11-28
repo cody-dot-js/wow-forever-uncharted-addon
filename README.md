@@ -80,30 +80,72 @@ The game reports only the areas a character has discovered (`C_MapExplorationInf
 | File | Purpose |
 | --- | --- |
 | `Uncharted.toc` | The add-on manifest. |
-| `Uncharted.lua` | All run-time code: geometry, drawing, hover, waypoints, messages. |
+| `Core.lua` | The pure core: geometry, colours, discovery logic, text. It does not touch the game API. |
+| `Uncharted.lua` | The edges: reads the game API, owns the frames, draws. |
 | `Data.lua` | Generated. The outline, centre, colour, and map art of each area. |
 | `dot.tga` | Generated. The texture of one dot. |
 | `tools/build_data.py` | Builds `Data.lua` and `dot.tga`. |
-| `tests/geometry_test.lua` | Tests for the geometry functions and the data. |
+| `tools/package.sh` | Builds and validates the release zip. |
+| `tests/` | The tests. Not part of the release zip. |
 
 The cost at run time is small. The add-on does no work while the map is closed. It draws the outlines one time when the map changes. While the map is open, it does one point-in-polygon check for each undiscovered area for each frame.
 
-## Development
+## Validation
 
-Run the tests (needs [LuaJIT](https://luajit.org/) or Lua 5.1):
+The add-on checks its inputs where they enter:
+
+- **Game API.** A result from the game that does not have the expected shape is ignored. An error from the game API does not stop the add-on.
+- **Game version.** If the game reports discovered areas that the data does not have, the data is for a different game version. The map then shows a warning, and no wrong outlines.
+- **Saved variables.** A saved setting with a wrong shape is replaced with the default.
+
+## Tests
 
 ```sh
-luajit tests/geometry_test.lua
+luajit tests/run.lua
 ```
 
-Build the data again:
+This needs [LuaJIT](https://luajit.org/) or Lua 5.1. There are three test files:
+
+| File | What it proves |
+| --- | --- |
+| `tests/core_test.lua` | The pure functions give correct results, with edge cases. |
+| `tests/data_test.lua` | Each of the 572 areas in `Data.lua` is valid: unique identity, an outline on the map, a waypoint inside its outline and in no other area, one texture for each tile. |
+| `tests/addon_test.lua` | The full add-on runs on a fake game API (`tests/fake_game.lua`). It checks what a player sees: the counter, the dots, the tooltip, the waypoint, the chat line. |
+
+The fake game API uses strict globals: a read or a write of an undefined global is an error. This catches a wrong API name and a leaked local on each path the tests run.
+
+The tests cannot prove that the real game draws correctly. A check in the game is still necessary after a change to the drawing.
+
+CI runs the tests and builds the release zip for each push.
+
+## Release
+
+```sh
+tools/package.sh
+```
+
+This writes `dist/Uncharted-<version>.zip` from the last commit. The zip has one folder, `Uncharted`, with only the files the game needs: no tests, no tools, no docs. The script fails if the zip has an unexpected file, or if a file from `Uncharted.toc` is missing.
+
+To publish a release, set `## Version:` in `Uncharted.toc`, commit, and push a tag `v<version>`. The release workflow runs the tests, builds the zip, and attaches it to a GitHub release.
+
+## Build the data again
 
 ```sh
 pip install pillow numpy scipy
 python tools/build_data.py --preview 1425
+luajit tests/run.lua
 ```
 
-The tool downloads the client tables and the map art from [wago.tools](https://wago.tools) into `tools/.cache/`. For each zone, it gives each map pixel to the area with the most opaque art there, traces each region, and makes the outline simpler. `--preview` writes a picture of one zone.
+The tool downloads the client tables and the map art from [wago.tools](https://wago.tools) into `tools/.cache/`. For each zone, it gives each map pixel to the area with the most opaque art there, traces each region, and makes the outline simpler. `--preview` writes a picture of one zone. Run the tests after each build: `tests/data_test.lua` validates the result.
+
+## Design rules
+
+- **Pure core, effects at the edges.** Logic is in `Core.lua` as functions of their arguments. `Uncharted.lua` calls them.
+- **Validate at the boundary.** Data from the game, from disk, and from the build tool is checked one time, where it enters.
+- **Derive, do not sync.** The add-on stores no list of discovered areas. It asks the game each time.
+- **Keep the hot path lean.** No work while the map is closed. One redraw for each map change.
+- **Write less code.** No libraries, no options panel, one slash command.
+- **Prove it works.** Tests check what a player sees, and each test can fail.
 
 ## Legal
 

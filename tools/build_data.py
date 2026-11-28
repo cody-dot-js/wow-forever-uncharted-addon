@@ -154,7 +154,10 @@ def regions(overlays, width, height):
                 if len(ring) >= 3:
                     rings.append([(x - 1, y - 1) for x, y in ring])
         # The centre is the point farthest from the edge of the largest blob.
-        depth = ndi.distance_transform_edt(labels == int(np.argmax(sizes)) + 1)
+        # An area can be inside this one (an island in a lake). The outline
+        # goes around it, but the centre must not be in it.
+        others = (owner != i) & (top > LOW)
+        depth = ndi.distance_transform_edt((labels == int(np.argmax(sizes)) + 1) & ~others)
         cy, cx = np.unravel_index(np.argmax(depth), depth.shape)
         result.append((rings, (int(cx) - 1, int(cy) - 1), mask) if rings else None)
     return result
