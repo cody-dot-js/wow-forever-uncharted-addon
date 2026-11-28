@@ -2,9 +2,13 @@
 
 A World of Warcraft add-on for the **WoW Forever** client. It shows each area of a zone that you have not discovered, on the world map.
 
-![Dotted outlines of the areas of The Hinterlands](docs/hinterlands.png)
+![The world map of The Hinterlands with a dotted outline around each of three undiscovered areas](docs/outlines.png)
 
-*A render of the outline data for The Hinterlands. In the game, the outlines are on the world map.*
+*The Hinterlands with three areas left to discover. Each one has a dotted outline in its own colour.*
+
+![The same map with the cursor on one area: the area is filled, and a tooltip shows its name and distance](docs/hover.png)
+
+*Hover an area to fill it and to see its name, its distance, and the waypoint hint.*
 
 ## What it does
 

@@ -352,7 +352,8 @@ local function Build()
   holder:SetAllPoints(container)
   holder:SetFrameLevel(level + 600)
   counter = holder:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  counter:SetPoint("TOPLEFT", holder, "TOPLEFT", 12, -12)
+  -- To the right of the map's own button in the top left corner.
+  counter:SetPoint("TOPLEFT", holder, "TOPLEFT", 84, -16)
   local font, size = counter:GetFont()
   counter:SetFont(font, size, "OUTLINE")
 
