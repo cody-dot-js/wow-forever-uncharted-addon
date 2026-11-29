@@ -54,6 +54,8 @@ function Fake.Install(options)
   Fake.explored = {}       -- map id -> list, as the game reports it
   Fake.cursor = nil        -- { x, y } normalized, or nil when off the map
   Fake.player = nil        -- { x, y } normalized
+  Fake.shift = false       -- the Shift key is down
+  Fake.pinTooltip = false  -- the cursor is on a map pin, which shows the game tooltip
   Fake.events = nil
 
   local canvas = NewWidget("Frame")
@@ -72,6 +74,8 @@ function Fake.Install(options)
   local globals = {
     WorldMapFrame = map,
     UIParent = NewWidget("Frame"),
+    GameTooltip = { IsShown = function() return Fake.pinTooltip end },
+    IsShiftKeyDown = function() return Fake.shift end,
     SlashCmdList = {},
     CreateFrame = function(kind, name, parent)
       local frame = NewWidget(kind, name, parent)

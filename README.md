@@ -12,14 +12,15 @@ A World of Warcraft add-on for the **WoW Forever** client. It shows each area of
 
 ![A TomTom waypoint in the middle of an area, with the TomTom tooltip and the area tooltip](docs/waypoint.png)
 
-*Right-click an area to set a TomTom waypoint in its middle. Right-click again to remove it.*
+*Shift + right-click an area to set a TomTom waypoint in its middle. Do it again to remove it. (The screenshot is from a version that used a plain right-click.)*
 
 ## What it does
 
 - **Dotted outlines.** Each undiscovered area has a dotted outline in its own colour. Areas that touch have colours that are far apart.
 - **Hover.** The area below the cursor fills with its map art and gets a solid outline. The other outlines go faint.
 - **Tooltip.** The area name and the approximate distance from you to its edge, in yards.
-- **Right-click.** Sets a [TomTom](https://www.curseforge.com/wow/addons/tomtom) waypoint at the middle of the area. A second right-click removes it. TomTom is optional.
+- **Shift + right-click.** Sets a [TomTom](https://www.curseforge.com/wow/addons/tomtom) waypoint at the middle of the area. A second one removes it. TomTom is optional.
+- **Does not compete with the map.** A quest pin or another marker under the cursor wins: the add-on shows no fill and no tooltip. A right-click without Shift zooms the map out, as usual.
 - **Counter.** The top left of the map shows `9 / 14 areas discovered`.
 - **Discovery message.** Chat shows `Seradane discovered. 4 left in The Hinterlands.` The waypoint for that area goes away.
 - **Toggle.** `/uncharted` hides or shows the outlines.

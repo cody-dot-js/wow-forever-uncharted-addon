@@ -53,15 +53,35 @@ local ok, message = xpcall(function()
   eq(Tooltip().lines[1], target.name, "the tooltip names the hovered area")
   eq(Tooltip().lines[2], "Not discovered", "the tooltip gives the state")
   assert(Tooltip().lines[3]:match("^About %d+ yd from you$"), "the tooltip gives the distance, got: " .. tostring(Tooltip().lines[3]))
-  eq(Tooltip().lines[4], "Right-click: set a waypoint", "the tooltip gives the waypoint hint")
-  eq(Catcher().shown, true, "the right-click target shows on hover")
+  eq(Tooltip().lines[4], "Shift + right-click: set a waypoint", "the tooltip gives the waypoint hint")
+
+  -- The add-on does not compete with the map. Without Shift there is no
+  -- click target, so a right-click goes to the map.
+  eq(Catcher().shown, false, "no click target without Shift")
+  Fake.shift = true
+  Fake.Frame()
+  eq(Catcher().shown, true, "the click target shows while Shift is down")
+  Fake.shift = false
+  Fake.Frame()
+  eq(Catcher().shown, false, "the click target goes away when Shift is up")
+
+  -- A pin under the cursor wins the hover.
+  Fake.pinTooltip = true
+  Fake.Frame()
+  eq(#Tooltip().lines, 0, "no area tooltip while a pin shows its tooltip")
+  Fake.shift = true
+  Fake.Frame()
+  eq(Catcher().shown, false, "no click target while a pin shows its tooltip")
+  Fake.pinTooltip = false
+  Fake.Frame()
+  eq(Tooltip().lines[1], target.name, "the area tooltip comes back when the pin tooltip goes")
 
   -- A discovered area does not hover.
   HoverCentre(zone[1])
-  eq(Catcher().shown, false, "a discovered area has no right-click target")
+  eq(Catcher().shown, false, "a discovered area has no click target")
   eq(#Tooltip().lines, 0, "a discovered area has no tooltip")
 
-  -- Right-click sets a waypoint at the centre. A second right-click removes it.
+  -- Shift + right-click sets a waypoint at the centre. A second one removes it.
   HoverCentre(target)
   Catcher().scripts.OnClick(Catcher(), "RightButton")
   eq(#Fake.waypoints, 1, "a right-click sets one waypoint")
@@ -69,7 +89,7 @@ local ok, message = xpcall(function()
   H.near(Fake.waypoints[1].x, target.cx / zone.w, "the waypoint x is the area centre, normalized")
   H.near(Fake.waypoints[1].y, target.cy / zone.h, "the waypoint y is the area centre, normalized")
   eq(Fake.waypoints[1].title, "Discover " .. target.name, "the waypoint title")
-  eq(Tooltip().lines[4], "Right-click: remove the waypoint", "the hint changes after the waypoint is set")
+  eq(Tooltip().lines[4], "Shift + right-click: remove the waypoint", "the hint changes after the waypoint is set")
   Catcher().scripts.OnClick(Catcher(), "LeftButton")
   eq(#Fake.waypoints, 1, "a left-click does nothing")
   Catcher().scripts.OnClick(Catcher(), "RightButton")
@@ -143,6 +163,7 @@ ok, message = xpcall(function()
   Fake.Event("PLAYER_LOGIN")
   Fake.Frame()
   Fake.cursor = { zone[1].cx / zone.w, zone[1].cy / zone.h }
+  Fake.shift = true
   Fake.Frame()
   local tooltip, catcher = Fake.Find("GameTooltip")[1], Fake.Find("Button")[1]
   eq(#tooltip.lines, 2, "no waypoint hint without TomTom")

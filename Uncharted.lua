@@ -2,8 +2,11 @@
 --
 -- Draws each undiscovered area of the zone on the world map as a dotted
 -- outline, one colour for each area. The area under the cursor fills with its
--- map art and gets a solid outline. A right-click sets a TomTom waypoint at
--- the middle of the area.
+-- map art and gets a solid outline. Shift + right-click sets a TomTom
+-- waypoint at the middle of the area.
+--
+-- The add-on must not compete with the map: a pin under the cursor wins the
+-- hover, and each click without Shift goes to the map.
 --
 -- The game reports only the areas you have discovered. Data.lua has all areas
 -- of each zone, so an area that the game does not report is undiscovered.
@@ -222,7 +225,7 @@ local function ShowTip(area)
     end
   end
   if TomTom then
-    tip:AddLine(HasWaypoint(area) and "Right-click: remove the waypoint" or "Right-click: set a waypoint", 0.4, 0.8, 1)
+    tip:AddLine(HasWaypoint(area) and "Shift + right-click: remove the waypoint" or "Shift + right-click: set a waypoint", 0.4, 0.8, 1)
   end
   tip:Show()
 end
@@ -236,7 +239,6 @@ local function SetHovered(area)
     catcher:ClearAllPoints()
     catcher:SetPoint("TOPLEFT", root, "TOPLEFT", area.x * scale, -area.y * scale)
     catcher:SetSize(area.w * scale, area.h * scale)
-    catcher:Show()
   else
     catcher:Hide()
   end
@@ -285,12 +287,23 @@ local function OnUpdate()
   end
   local container = WorldMapFrame.ScrollContainer
   local hovered
-  if container:IsMouseOver() then
+  -- A pin under the cursor shows the game tooltip. Then the pin wins.
+  if container:IsMouseOver() and not GameTooltip:IsShown() then
     local x, y = container:GetNormalizedCursorPosition()
     hovered = Core.AreaAt(shown.areas, x * shown.zone.w, y * shown.zone.h)
   end
   if hovered ~= view.hovered then
     SetHovered(hovered)
+  end
+  -- The click target is there only while Shift is down. Without Shift, a
+  -- right-click goes to the map and zooms out, as usual.
+  local catch = view.hovered ~= nil and IsShiftKeyDown()
+  if catch ~= catcher:IsShown() then
+    if catch then
+      catcher:Show()
+    else
+      catcher:Hide()
+    end
   end
 end
 
@@ -330,7 +343,8 @@ local function Build()
     return hoverFrame:CreateLine(nil, "OVERLAY")
   end)
 
-  -- Takes only the right-click. Other buttons go to the map below.
+  -- Takes only the right-click, and only while Shift is down (see OnUpdate).
+  -- Other buttons go to the map below.
   catcher = CreateFrame("Button", nil, root)
   catcher:RegisterForClicks("RightButtonUp")
   if catcher.SetPassThroughButtons then
