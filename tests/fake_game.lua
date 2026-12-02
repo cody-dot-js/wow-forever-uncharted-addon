@@ -26,6 +26,7 @@ local function NewWidget(kind, name, parent)
   function methods:SetAlpha(alpha) self.alpha = alpha end
   function methods:GetFont() return "font", 12 end
   function methods:GetWidth() return self.width or 0 end
+  function methods:GetParent() return self.parent end
   function methods:GetFrameLevel() return 1 end
   function methods:SetOwner() self.lines = {} end
   function methods:AddLine(text) self.lines[#self.lines + 1] = text end
@@ -57,6 +58,8 @@ function Fake.Install(options)
   Fake.shift = false       -- the Shift key is down
   Fake.pinTooltip = false  -- the cursor is on a map pin, which shows the game tooltip
   Fake.events = nil
+  Fake.children = {}       -- map id -> list of { mapID, name }: the zones in a continent
+  Fake.zoneAtCursor = nil  -- { mapID, name }: the zone under the cursor on a continent map
 
   local canvas = NewWidget("Frame")
   canvas.width = options.canvasWidth
@@ -98,6 +101,8 @@ function Fake.Install(options)
     },
     C_Map = {
       GetBestMapForUnit = function() return Fake.playerMapID end,
+      GetMapChildrenInfo = function(mapID) return Fake.children[mapID] end,
+      GetMapInfoAtPosition = function() return Fake.zoneAtCursor end,
       GetAreaInfo = function() return nil end, -- the data name is the fallback
       GetPlayerMapPosition = function()
         local p = Fake.player
@@ -125,12 +130,16 @@ function Fake.Install(options)
       end,
     }
   end
+  if options.bracket then
+    -- The Bracket add-on: the text is the area IDs it got.
+    globals.Bracket = { AreaText = function(ids) return ids[1] and table.concat(ids, "+") or nil end }
+  end
   for key, value in pairs(globals) do
     rawset(_G, key, value)
   end
 
   -- Globals the add-on can read as nil, and globals it can create.
-  local optional = { TomTom = true, UnchartedDB = true }
+  local optional = { TomTom = true, Bracket = true, UnchartedDB = true }
   local writable = { UnchartedDB = true, SLASH_UNCHARTED1 = true }
   setmetatable(_G, {
     __index = function(_, key)
@@ -149,7 +158,7 @@ end
 --- Removes the strict mode and the add-on globals, for the next test file.
 function Fake.Uninstall()
   setmetatable(_G, nil)
-  for _, key in ipairs({ "UnchartedDB", "SLASH_UNCHARTED1", "TomTom" }) do
+  for _, key in ipairs({ "UnchartedDB", "SLASH_UNCHARTED1", "TomTom", "Bracket" }) do
     rawset(_G, key, nil)
   end
   print = Fake.realPrint

@@ -42,7 +42,7 @@ local ok, message = xpcall(function()
   Fake.Event("PLAYER_LOGIN")
   Fake.Event("PLAYER_ENTERING_WORLD")
   Fake.Frame()
-  eq(Counter(), "5 / 14 areas discovered", "the counter after login")
+  eq(Counter(), "5 / 14 areas discovered (35%)", "the counter after login")
   eq(Fake.ShownTextures("\\dot"), ExpectedDots(6), "dots for the 9 undiscovered areas only")
   eq(Tooltip().shown and #Tooltip().lines or 0, 0, "no tooltip while the cursor is off the map")
 
@@ -104,7 +104,7 @@ local ok, message = xpcall(function()
   eq(#Fake.waypoints, 0, "a discovery removes the waypoint of the area")
   Fake.cursor = nil
   Fake.Frame()
-  eq(Counter(), "6 / 14 areas discovered", "the counter after a discovery")
+  eq(Counter(), "6 / 14 areas discovered (42%)", "the counter after a discovery")
   eq(Fake.ShownTextures("\\dot"), ExpectedDots(7), "the dots of the discovered area are gone")
 
   -- /uncharted hides and shows.
@@ -120,7 +120,7 @@ local ok, message = xpcall(function()
   Report(14)
   Fake.Event("MAP_EXPLORATION_UPDATED")
   Fake.Frame()
-  assert(Counter():find("All 14 areas discovered", 1, true), "the counter for a complete zone")
+  assert(Counter():find("All 14 areas discovered (100%)", 1, true), "the counter for a complete zone")
   eq(Fake.ShownTextures("\\dot"), 0, "a complete zone has no dots")
   assert(Fake.chat[#Fake.chat]:find("The Hinterlands is complete!", 1, true), "the chat line for the last discovery")
 
@@ -138,16 +138,78 @@ local ok, message = xpcall(function()
   eq(Counter(), "", "a city has no counter")
   eq(Fake.ShownTextures("\\dot"), 0, "a city has no dots")
 
+  -- A continent: the counter is the total of its zones. Hover a zone to
+  -- see its numbers on a second line.
+  local EASTERN_KINGDOMS, HILLSBRAD, STORMWIND = 1415, 1424, 1453
+  local hillsbrad = ns.Data[HILLSBRAD]
+  Report(7)
+  Fake.explored[HILLSBRAD] = { { offsetX = hillsbrad[1].x, offsetY = hillsbrad[1].y, textureWidth = hillsbrad[1].w, textureHeight = hillsbrad[1].h } }
+  Fake.children[EASTERN_KINGDOMS] = {
+    { mapID = HINTERLANDS, name = "The Hinterlands" },
+    { mapID = HILLSBRAD, name = "Hillsbrad Foothills" },
+    { mapID = STORMWIND, name = "Stormwind City" },
+  }
+  Fake.mapID = EASTERN_KINGDOMS
+  WorldMapFrame:OnMapChanged()
+  Fake.Frame()
+  local total = 14 + #hillsbrad
+  local continent = string.format("8 / %d areas discovered (%d%%)", total, math.floor(8 / total * 100))
+  eq(Counter(), continent, "a continent shows the total of its zones")
+  eq(Fake.ShownTextures("\\dot"), 0, "a continent has no dots")
+  Fake.cursor = { 0.5, 0.5 }
+  Fake.zoneAtCursor = { mapID = HINTERLANDS, name = "The Hinterlands" }
+  Fake.Frame()
+  local function ZoneLine() return Fake.Find("FontString")[2].text end
+  eq(ZoneLine(), "7 / 14 areas discovered (50%)", "a hovered zone shows its numbers")
+  eq(Counter(), continent, "the continent counter stays")
+  Fake.zoneAtCursor = { mapID = STORMWIND, name = "Stormwind City" }
+  Fake.Frame()
+  eq(ZoneLine(), "", "a hovered city has no line")
+  Fake.zoneAtCursor = { mapID = HILLSBRAD, name = "Hillsbrad Foothills" }
+  Fake.Frame()
+  assert(ZoneLine():find("^1 / " .. #hillsbrad .. " areas discovered"), "the line follows the cursor to the next zone")
+  Fake.cursor, Fake.zoneAtCursor = nil, nil
+  Fake.Frame()
+  eq(ZoneLine(), "", "the line goes away when the cursor leaves the map")
+  Fake.cursor, Fake.zoneAtCursor = { 0.5, 0.5 }, { mapID = HILLSBRAD, name = "Hillsbrad Foothills" }
+  Fake.Frame()
+  SlashCmdList.UNCHARTED()
+  Fake.Frame()
+  eq(Counter(), "", "/uncharted hides the continent counter")
+  eq(ZoneLine(), "", "/uncharted hides the zone line")
+  Fake.cursor, Fake.zoneAtCursor = nil, nil
+  SlashCmdList.UNCHARTED()
+
   -- A new character: nothing discovered, and the game API fails.
   Fake.mapID = HINTERLANDS
   Fake.explored[HINTERLANDS] = nil
   WorldMapFrame:OnMapChanged()
   Fake.Frame()
-  eq(Counter(), "0 / 14 areas discovered", "nothing reported shows each area")
+  eq(Counter(), "0 / 14 areas discovered (0%)", "nothing reported shows each area")
   C_MapExplorationInfo.GetExploredMapTextures = function() error("game error") end
   WorldMapFrame:OnMapChanged()
   Fake.Frame()
-  eq(Counter(), "0 / 14 areas discovered", "an error from the game API does not stop the add-on")
+  eq(Counter(), "0 / 14 areas discovered (0%)", "an error from the game API does not stop the add-on")
+end, debug.traceback)
+
+Fake.Uninstall()
+if not ok then
+  error(message, 0)
+end
+
+-- With the Bracket add-on, the tooltip gives the level of the area.
+ok, message = xpcall(function()
+  Fake.Install({ mapID = HINTERLANDS, canvasWidth = 1002, tomtom = false, bracket = true })
+  local ns = H.Load(H.TocFiles())
+  local zone = ns.Data[HINTERLANDS]
+  Fake.Event("PLAYER_LOGIN")
+  Fake.Frame()
+  Fake.cursor = { zone[1].cx / zone.w, zone[1].cy / zone.h }
+  Fake.Frame()
+  local tooltip = Fake.Find("GameTooltip")[1]
+  eq(tooltip.lines[2], "Not discovered", "the tooltip gives the state")
+  eq(tooltip.lines[3], "Level " .. table.concat(zone[1].areas, "+"), "the tooltip gives the level from Bracket, for the IDs of the area")
+  eq(#tooltip.lines, 3, "lines of the tooltip")
 end, debug.traceback)
 
 Fake.Uninstall()

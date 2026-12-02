@@ -45,6 +45,28 @@ local function AreaName(area)
   return area.localName
 end
 
+-- Discovered and total areas of a map. For a zone, its own areas. For a
+-- continent or the world, the sum of the zones in it.
+local ZONE = 3 -- Enum.UIMapType.Zone
+local function Progress(mapID)
+  local zone = Data[mapID]
+  if zone then
+    return #zone - #Core.Undiscovered(zone, Explored(mapID)), #zone
+  end
+  local found, total = 0, 0
+  local ok, children = pcall(C_Map.GetMapChildrenInfo, mapID, ZONE, true)
+  if ok and type(children) == "table" then
+    for _, child in ipairs(children) do
+      zone = type(child) == "table" and Data[child.mapID]
+      if zone then
+        found = found + #zone - #Core.Undiscovered(zone, Explored(child.mapID))
+        total = total + #zone
+      end
+    end
+  end
+  return found, total
+end
+
 local function Yards(mapID, zone, x1, y1, x2, y2)
   if not C_Map.GetWorldPosFromMapPos then
     return nil
@@ -123,10 +145,11 @@ end
 -- Drawing
 --------------------------------------------------------------------------------
 
-local root, dotFrame, hoverFrame, fadeIn, counter, catcher, tip
+local root, dotFrame, hoverFrame, fadeIn, counter, zoneLine, catcher, tip
 local dots, fills, lines
 -- shown: the zone on the map and its undiscovered areas, or nil when there
--- is nothing to draw. hovered: the area under the cursor, or nil.
+-- is nothing to draw. hovered: the area under the cursor, or nil. parent:
+-- the continent or world map shown and the lines of its zones, or nil.
 local view = { dirty = true }
 
 local function NewPool(create)
@@ -210,6 +233,11 @@ local function ShowTip(area)
   tip:SetOwner(WorldMapFrame, "ANCHOR_CURSOR_RIGHT", 28, 0)
   tip:AddLine(AreaName(area), r, g, b)
   tip:AddLine("Not discovered", 0.7, 0.7, 0.7)
+  -- The Bracket add-on is optional. It has the level of each sub-area.
+  local level = Bracket and Bracket.AreaText and Bracket.AreaText(area.areas)
+  if level then
+    tip:AddLine("Level " .. level, 1, 1, 1)
+  end
   local position = C_Map.GetPlayerMapPosition(mapID, "player")
   if position then
     local px, py = position:GetXY()
@@ -251,12 +279,22 @@ local function Redraw()
   if view.hovered then
     SetHovered(nil)
   end
-  view.shown = nil
+  view.shown, view.parent = nil, nil
   counter:SetText("")
+  zoneLine:SetText("")
   local mapID = WorldMapFrame:GetMapID()
   local zone = mapID and Data[mapID]
   local width = WorldMapFrame:GetCanvas():GetWidth()
-  if not zone or UnchartedDB.hidden or not width or width <= 0 then
+  if not mapID or UnchartedDB.hidden or not width or width <= 0 then
+    return
+  end
+  if not zone then
+    -- A continent or the world: the total of its zones. A city has none.
+    local found, total = Progress(mapID)
+    if total > 0 then
+      view.parent = { mapID = mapID, lines = {} }
+      counter:SetText(Core.CounterText(total - found, total))
+    end
     return
   end
   local areas, stale = Core.Undiscovered(zone, Explored(mapID))
@@ -276,10 +314,63 @@ local function Refresh()
   view.dirty = true
 end
 
+-- Puts the zone line below the game's name of the place at the cursor. The
+-- Bracket add-on has its level line there: then the zone line goes below
+-- that one. This runs at the first hover, when each add-on has its frames.
+local function AnchorZoneLine()
+  local above = Bracket and Bracket.HoverLine and Bracket.HoverLine()
+  if not above then
+    for provider in pairs(type(WorldMapFrame.dataProviders) == "table" and WorldMapFrame.dataProviders or {}) do
+      local label = type(provider) == "table" and provider.Label
+      if type(label) == "table" and type(label.Name) == "table" and label.Name.GetText then
+        above = label.Name
+      end
+    end
+  end
+  if above then
+    zoneLine:SetPoint("TOP", above, "BOTTOM", 0, -4)
+  else
+    zoneLine:SetPoint("TOP", zoneLine:GetParent(), "TOP", 0, -80)
+  end
+end
+
+-- On a continent or the world map, the zone under the cursor gets a line
+-- with its numbers, below its name. The numbers of a zone are read one time
+-- for each redraw.
+local function UpdateParentHover(parent)
+  local container = WorldMapFrame.ScrollContainer
+  local id
+  if container:IsMouseOver() then
+    local x, y = container:GetNormalizedCursorPosition()
+    local ok, info = pcall(C_Map.GetMapInfoAtPosition, parent.mapID, x, y)
+    if ok and type(info) == "table" and info.mapID ~= parent.mapID then
+      id = info.mapID
+    end
+  end
+  if id == parent.hovered then
+    return
+  end
+  parent.hovered = id
+  local line = id and parent.lines[id]
+  if id and line == nil then
+    local found, total = Progress(id)
+    line = total > 0 and Core.CounterText(total - found, total) or false
+    parent.lines[id] = line
+  end
+  if line and not view.anchored then
+    view.anchored = true
+    AnchorZoneLine()
+  end
+  zoneLine:SetText(line or "")
+end
+
 local function OnUpdate()
   if view.dirty then
     view.dirty = false
     Redraw()
+  end
+  if view.parent then
+    UpdateParentHover(view.parent)
   end
   local shown = view.shown
   if not shown then
@@ -370,6 +461,12 @@ local function Build()
   counter:SetPoint("TOPLEFT", holder, "TOPLEFT", 84, -16)
   local font, size = counter:GetFont()
   counter:SetFont(font, size, "OUTLINE")
+  counter:SetJustifyH("LEFT")
+  -- The game's name of the place at the cursor is at the top centre. A
+  -- narrow counter wraps, and stays clear of it on a small map.
+  counter:SetWidth(170)
+  zoneLine = holder:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  zoneLine:SetFont(font, size, "OUTLINE")
 
   root:SetScript("OnUpdate", OnUpdate)
   root:SetScript("OnHide", function()

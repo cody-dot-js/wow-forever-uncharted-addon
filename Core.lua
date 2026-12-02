@@ -202,12 +202,14 @@ function Core.Tiles(area)
   return tiles
 end
 
---- The text of the counter on the map.
+--- The text of the counter on the map: discovered of total, and the percent
+--- (rounded down, so 100% shows only when all areas are discovered).
 function Core.CounterText(left, total)
   if left == 0 then
-    return "|cff33ff33All " .. total .. " areas discovered|r"
+    return "|cff33ff33All " .. total .. " areas discovered (100%)|r"
   end
-  return (total - left) .. " / " .. total .. " areas discovered"
+  local found = total - left
+  return string.format("%d / %d areas discovered (%d%%)", found, total, math.floor(found / total * 100))
 end
 
 --- The chat line for one discovery.

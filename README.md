@@ -18,10 +18,10 @@ A World of Warcraft add-on for the **WoW Forever** client. It shows each area of
 
 - **Dotted outlines.** Each undiscovered area has a dotted outline in its own colour. Areas that touch have colours that are far apart.
 - **Hover.** The area below the cursor fills with its map art and gets a solid outline. The other outlines go faint.
-- **Tooltip.** The area name and the approximate distance from you to its edge, in yards.
+- **Tooltip.** The area name and the approximate distance from you to its edge, in yards. With the [Bracket](https://github.com/cody-dot-js/wow-forever-bracket-addon) add-on, also the level of the area. Bracket is optional.
 - **Shift + right-click.** Sets a [TomTom](https://www.curseforge.com/wow/addons/tomtom) waypoint at the middle of the area. A second one removes it. TomTom is optional.
 - **Does not compete with the map.** A quest pin or another marker under the cursor wins: the add-on shows no fill and no tooltip. A right-click without Shift zooms the map out, as usual.
-- **Counter.** The top left of the map shows `9 / 14 areas discovered`.
+- **Counter.** The top left of the map shows `9 / 14 areas discovered (64%)`. The map of a continent, or of the world, shows the total of its zones. Hover a zone there to see its numbers below its name: `5 / 9 areas discovered (55%)`.
 - **Discovery message.** Chat shows `Seradane discovered. 4 left in The Hinterlands.` The waypoint for that area goes away.
 - **Toggle.** `/uncharted` hides or shows the outlines.
 
@@ -97,7 +97,7 @@ The game reports only the areas a character has discovered (`C_MapExplorationInf
 | `tools/package.sh` | Builds and validates the release zip. |
 | `tests/` | The tests. Not part of the release zip. |
 
-The cost at run time is small. The add-on does no work while the map is closed. It draws the outlines one time when the map changes. While the map is open, it does one point-in-polygon check for each undiscovered area for each frame.
+The cost at run time is small. The add-on does no work while the map is closed. It draws the outlines one time when the map changes. While the map is open, it does one point-in-polygon check for each undiscovered area for each frame. On a continent map, it asks the game one time for each frame which zone is under the cursor.
 
 ## Validation
 

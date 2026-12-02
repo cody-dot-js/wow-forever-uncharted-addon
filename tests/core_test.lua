@@ -102,7 +102,9 @@ local r2, g2, b2 = Core.AreaColor(0.5)
 assert(math.abs(r1 - r2) + math.abs(g1 - g2) + math.abs(b1 - b2) > 1, "opposite hues are far apart")
 
 -- Text.
-eq(Core.CounterText(5, 14), "9 / 14 areas discovered", "the counter shows discovered of total")
+eq(Core.CounterText(5, 14), "9 / 14 areas discovered (64%)", "the counter shows discovered of total, and the percent")
+eq(Core.CounterText(1, 300), "299 / 300 areas discovered (99%)", "the percent rounds down: no 100% before the last area")
+eq(Core.CounterText(14, 14), "0 / 14 areas discovered (0%)", "the counter with nothing discovered")
 assert(Core.CounterText(0, 14):find("All 14 areas discovered", 1, true), "the counter shows a complete zone")
 eq(Core.DiscoveryText("Seradane", 4, "The Hinterlands"), "Seradane discovered. 4 left in The Hinterlands.", "the discovery line")
 assert(Core.DiscoveryText("Seradane", 0, "The Hinterlands"):find("The Hinterlands is complete!", 1, true), "the last discovery line")
