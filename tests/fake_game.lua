@@ -60,6 +60,7 @@ function Fake.Install(options)
   Fake.events = nil
   Fake.children = {}       -- map id -> list of { mapID, name }: the zones in a continent
   Fake.zoneAtCursor = nil  -- { mapID, name }: the zone under the cursor on a continent map
+  Fake.hitTests = 0        -- calls of C_Map.GetMapInfoAtPosition
 
   local canvas = NewWidget("Frame")
   canvas.width = options.canvasWidth
@@ -102,7 +103,10 @@ function Fake.Install(options)
     C_Map = {
       GetBestMapForUnit = function() return Fake.playerMapID end,
       GetMapChildrenInfo = function(mapID) return Fake.children[mapID] end,
-      GetMapInfoAtPosition = function() return Fake.zoneAtCursor end,
+      GetMapInfoAtPosition = function()
+        Fake.hitTests = Fake.hitTests + 1
+        return Fake.zoneAtCursor
+      end,
       GetAreaInfo = function() return nil end, -- the data name is the fallback
       GetPlayerMapPosition = function()
         local p = Fake.player

@@ -339,9 +339,17 @@ end
 -- for each redraw.
 local function UpdateParentHover(parent)
   local container = WorldMapFrame.ScrollContainer
-  local id
+  local x, y
   if container:IsMouseOver() then
-    local x, y = container:GetNormalizedCursorPosition()
+    x, y = container:GetNormalizedCursorPosition()
+  end
+  -- A cursor that did not move is on the same zone: no work.
+  if x == parent.x and y == parent.y then
+    return
+  end
+  parent.x, parent.y = x, y
+  local id
+  if x then
     local ok, info = pcall(C_Map.GetMapInfoAtPosition, parent.mapID, x, y)
     if ok and type(info) == "table" and info.mapID ~= parent.mapID then
       id = info.mapID

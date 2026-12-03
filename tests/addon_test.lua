@@ -162,10 +162,13 @@ local ok, message = xpcall(function()
   local function ZoneLine() return Fake.Find("FontString")[2].text end
   eq(ZoneLine(), "7 / 14 areas discovered (50%)", "a hovered zone shows its numbers")
   eq(Counter(), continent, "the continent counter stays")
-  Fake.zoneAtCursor = { mapID = STORMWIND, name = "Stormwind City" }
+  local tests = Fake.hitTests
+  Fake.Frame()
+  eq(Fake.hitTests, tests, "a cursor that did not move makes no zone lookup")
+  Fake.cursor, Fake.zoneAtCursor = { 0.6, 0.5 }, { mapID = STORMWIND, name = "Stormwind City" }
   Fake.Frame()
   eq(ZoneLine(), "", "a hovered city has no line")
-  Fake.zoneAtCursor = { mapID = HILLSBRAD, name = "Hillsbrad Foothills" }
+  Fake.cursor, Fake.zoneAtCursor = { 0.7, 0.5 }, { mapID = HILLSBRAD, name = "Hillsbrad Foothills" }
   Fake.Frame()
   assert(ZoneLine():find("^1 / " .. #hillsbrad .. " areas discovered"), "the line follows the cursor to the next zone")
   Fake.cursor, Fake.zoneAtCursor = nil, nil
